@@ -49,7 +49,7 @@
 //              silently change an existing target's link requirements.
 //   libpng   — the dependency-light path used by the pure CPU backend. PNG only:
 //              test assets, skins, and the PNG blobs that colour-emoji fonts
-//              store in CBDT/sbix.
+//              store in CBDT/sbix. JPEG goes to helpers/DecodeJpeg.h (stb_image).
 //
 // Neither reads .bmp, so helpers/DecodeBmp.h takes those first.
 #if !defined(_WIN32) && !defined(__APPLE__)
@@ -60,6 +60,7 @@
 #elif __has_include(<png.h>)
 #define GMPI_UI_DECODE_IMAGE_LIBPNG 1
 #include <png.h>
+#include "DecodeJpeg.h"
 #include <cstring>
 #endif
 #endif
@@ -381,7 +382,7 @@ inline void initPngImage(png_image& image)
 
 inline bool decodeImageFile(const std::filesystem::path& path, DecodedImage& returnImage)
 {
-    if (decodeBmpFile(path, returnImage))
+    if (decodeBmpFile(path, returnImage) || decodeJpegFile(path, returnImage))
         return true;
 
     png_image image;
@@ -401,6 +402,8 @@ inline bool decodeImageMemory(const uint8_t* data, size_t size, DecodedImage& re
         return false;
     if (isBmp(data, size))
         return decodeBmpMemory(data, size, returnImage);
+    if (isJpeg(data, size))
+        return decodeJpegMemory(data, size, returnImage);
 
     png_image image;
     detail::initPngImage(image);

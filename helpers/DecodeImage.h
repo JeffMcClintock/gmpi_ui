@@ -47,10 +47,13 @@
 //   JUCE     — when the target already builds against JUCE (the SynthEdit JUCE
 //              app). Preferred, so that adding libpng to the system does not
 //              silently change an existing target's link requirements.
-//   libpng   — the dependency-light path used by the pure CPU backend. PNG only,
-//              which covers every image these renderers load: test assets and
-//              the PNG blobs that colour-emoji fonts store in CBDT/sbix.
+//   libpng   — the dependency-light path used by the pure CPU backend. PNG only:
+//              test assets, skins, and the PNG blobs that colour-emoji fonts
+//              store in CBDT/sbix.
+//
+// Neither reads .bmp, so helpers/DecodeBmp.h takes those first.
 #if !defined(_WIN32) && !defined(__APPLE__)
+#include "DecodeBmp.h"
 #if __has_include(<JuceHeader.h>) || __has_include(<juce_gui_basics/juce_gui_basics.h>)
 #define GMPI_UI_DECODE_IMAGE_JUCE 1
 #include "backends/JuceGfx.h"
@@ -274,7 +277,9 @@ bool convertJuceImage(juce::Image image, DecodedImage& returnImage);
 
 inline bool decodeImageFile(const std::filesystem::path& path, DecodedImage& returnImage)
 {
-    returnImage = {};
+    if (decodeBmpFile(path, returnImage))
+        return true;
+
     const juce::File file(juce::String::fromUTF8(std::filesystem::absolute(path).c_str()));
     return detail::convertJuceImage(juce::ImageFileFormat::loadFrom(file), returnImage);
 }
@@ -286,6 +291,8 @@ inline bool decodeImageMemory(const uint8_t* data, size_t size, DecodedImage& re
     returnImage = {};
     if (!data || size == 0)
         return false;
+    if (isBmp(data, size))
+        return decodeBmpMemory(data, size, returnImage);
     return detail::convertJuceImage(juce::ImageFileFormat::loadFrom(data, size), returnImage);
 }
 
@@ -374,7 +381,8 @@ inline void initPngImage(png_image& image)
 
 inline bool decodeImageFile(const std::filesystem::path& path, DecodedImage& returnImage)
 {
-    returnImage = {};
+    if (decodeBmpFile(path, returnImage))
+        return true;
 
     png_image image;
     detail::initPngImage(image);
@@ -391,6 +399,8 @@ inline bool decodeImageMemory(const uint8_t* data, size_t size, DecodedImage& re
     returnImage = {};
     if (!data || size == 0)
         return false;
+    if (isBmp(data, size))
+        return decodeBmpMemory(data, size, returnImage);
 
     png_image image;
     detail::initPngImage(image);

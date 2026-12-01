@@ -475,7 +475,8 @@ namespace gmpi::gpu {
         x_(x), y_(y), width_(width), height_(height) { }
 
     explicit Bounds(const IBounds& other) :
-        x_(other.x()), y_(other.y()), width_(other.width()), height_(other.height()) { }
+        x_(static_cast<float>(other.x())), y_(static_cast<float>(other.y())),
+        width_(static_cast<float>(other.width())), height_(static_cast<float>(other.height())) { }
 
     IBounds round() const {
       return { static_cast<int>(std::round(x_)), static_cast<int>(std::round(y_)),
@@ -606,7 +607,7 @@ namespace gmpi::gpu {
     float height_ = 0.0f;
   };
 
-  static Point adjustBoundsForAspectRatio(Point current, Point min_bounds, Point max_bounds,
+  inline Point adjustBoundsForAspectRatio(Point current, Point min_bounds, Point max_bounds,
                                           float aspect_ratio, bool horizontal_resize,
                                           bool vertical_resize) {
     float min_x = (std::max)(min_bounds.x, min_bounds.y * aspect_ratio);

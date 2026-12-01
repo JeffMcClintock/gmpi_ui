@@ -104,7 +104,7 @@ namespace gmpi::gpu {
       return color;
     }
 
-    Color sample(Point point) const { return sample(point.x, point.y); }
+    Color sample(Point point) const { return sample(static_cast<int>(point.x), static_cast<int>(point.y)); }
 
     static float halfToFloat(uint16_t half) {
       uint32_t sign = (half & 0x8000u) << 16;

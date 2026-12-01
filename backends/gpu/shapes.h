@@ -108,9 +108,9 @@ namespace gmpi::gpu {
              y + height > other.y;
     }
 
-    bool totallyClamped(const ClampBounds& clamp) const {
-      return clamp.totallyClamped() || clamp.left >= x + width || clamp.right <= x ||
-             clamp.top >= y + height || clamp.bottom <= y;
+    bool totallyClamped(const ClampBounds& bounds) const {
+      return bounds.totallyClamped() || bounds.left >= x + width || bounds.right <= x ||
+             bounds.top >= y + height || bounds.bottom <= y;
     }
   };
 
@@ -230,11 +230,11 @@ namespace gmpi::gpu {
         Shape(image_atlas, clamp, brush, x, y, width, height),
         packed_image(image_atlas->addImage(image)), image_atlas(image_atlas) {
       if (width == 0.0f) {
-        this->width = packed_image.w();
-        this->height = packed_image.h();
+        this->width = static_cast<float>(packed_image.w());
+        this->height = static_cast<float>(packed_image.h());
       }
-      source_width = packed_image.w();
-      source_height = packed_image.h();
+      source_width = static_cast<float>(packed_image.w());
+      source_height = static_cast<float>(packed_image.h());
     }
 
     // Draws only `source_width` x `source_height` texels of the image from
@@ -298,8 +298,8 @@ namespace gmpi::gpu {
         path_atlas(atlas), scale(scale), shader(shader) {
       Path adjusted_path = scale == 1.0f ? path : path.scaled(scale);
       Bounds bounding_box = adjusted_path.boundingBox();
-      float new_x = static_cast<int>(x + bounding_box.x() - kBuffer);
-      float new_y = static_cast<int>(y + bounding_box.y() - kBuffer);
+      float new_x = std::trunc(x + bounding_box.x() - kBuffer);
+      float new_y = std::trunc(y + bounding_box.y() - kBuffer);
       float new_width = std::ceil(x + bounding_box.right() + kBuffer) - new_x;
       float new_height = std::ceil(y + bounding_box.bottom() + kBuffer) - new_y;
 
@@ -310,7 +310,7 @@ namespace gmpi::gpu {
       this->width = new_width;
       this->height = new_height;
       adjusted_path = adjusted_path.translated(-shift_x, -shift_y);
-      packed_path = atlas->addPath(std::move(adjusted_path), new_width, new_height);
+      packed_path = atlas->addPath(std::move(adjusted_path), static_cast<int>(new_width), static_cast<int>(new_height));
     }
 
     void setVertexData(Vertex* vertices) const {

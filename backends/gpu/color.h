@@ -351,11 +351,11 @@ namespace gmpi::gpu {
 
   private:
     static unsigned int floatToHex(float value) {
-      return std::round((std::max)(0.0f, (std::min)(1.0f, value)) * 0xff);
+      return static_cast<unsigned int>(std::round((std::max)(0.0f, (std::min)(1.0f, value)) * 0xff));
     }
 
     static uint64_t floatToHex16(float value) {
-      return std::round((std::max)(0.0f, (std::min)(1.0f, value)) * 0xffff);
+      return static_cast<uint64_t>(std::round((std::max)(0.0f, (std::min)(1.0f, value)) * 0xffff));
     }
 
     static uint64_t floatToHalf(float value) {
@@ -388,8 +388,8 @@ namespace gmpi::gpu {
 
     static char hexCharacter(int value) {
       if (value < 10)
-        return '0' + value;
-      return 'A' + value - 10;
+        return static_cast<char>('0' + value);
+      return static_cast<char>('A' + value - 10);
     }
 
     static std::string floatToHexString(float value) {

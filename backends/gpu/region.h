@@ -40,7 +40,7 @@ namespace gmpi::gpu {
     int numSubmitBatches() const { return shape_batcher_.numBatches(); }
     bool isEmpty() const { return shape_batcher_.isEmpty(); }
     const std::vector<Region*>& subRegions() const { return sub_regions_; }
-    int numRegions() const { return sub_regions_.size(); }
+    int numRegions() const { return static_cast<int>(sub_regions_.size()); }
 
     void addRegion(Region* region) {
       GMPI_GPU_ASSERT(region->parent_ == nullptr);

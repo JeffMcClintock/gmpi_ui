@@ -281,7 +281,7 @@ namespace gmpi::gpu {
       setLogicalPixelScale();
       state_.brush = nullptr;
       state_.blend_mode = BlendMode::Alpha;
-      setClampBounds(0, 0, region->width(), region->height());
+      setClampBounds(0.0f, 0.0f, static_cast<float>(region->width()), static_cast<float>(region->height()));
       state_.current_region = region;
     }
 

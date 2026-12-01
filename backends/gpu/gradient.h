@@ -120,14 +120,14 @@ namespace gmpi::gpu {
         return colors_.front();
       if (it == positions_.end())
         return colors_.back();
-      int index = std::distance(positions_.begin(), it);
+      int index = static_cast<int>(std::distance(positions_.begin(), it));
       float t0 = positions_[index - 1];
       float t1 = positions_[index];
       float local_t = (t - t0) / (std::max)(0.000001f, t1 - t0);
       return colors_[index - 1].interpolateWith(colors_[index], local_t);
     }
 
-    int numColors() const { return colors_.size(); }
+    int numColors() const { return static_cast<int>(colors_.size()); }
     void setRepeat(bool repeat) { repeat_ = repeat; }
     void setReflect(bool reflect) { reflect_ = reflect; }
     bool repeat() const { return repeat_; }
@@ -136,7 +136,7 @@ namespace gmpi::gpu {
     int resolution() const {
       if (custom_stops_ || repeat_ || reflect_)
         return kMaxGradientResolution;
-      return std::min<int>(kMaxGradientResolution, colors_.size());
+      return std::min<int>(kMaxGradientResolution, static_cast<int>(colors_.size()));
     }
 
     void setResolution(int resolution) {
@@ -157,7 +157,7 @@ namespace gmpi::gpu {
     void addColorStop(const Color& color, float position) {
       position = std::clamp(position, 0.0f, 1.0f);
       auto it = std::upper_bound(positions_.begin(), positions_.end(), position);
-      int index = std::distance(positions_.begin(), it);
+      int index = static_cast<int>(std::distance(positions_.begin(), it));
       positions_.insert(it, position);
       colors_.insert(colors_.begin() + index, color);
       custom_stops_ = true;

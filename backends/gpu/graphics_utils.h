@@ -109,7 +109,7 @@ namespace gmpi::gpu {
     bool addRect(T id, int width, int height) {
       GMPI_GPU_ASSERT(lookup_.count(id) == 0);
 
-      int index = packed_rects_.size();
+      int index = static_cast<int>(packed_rects_.size());
       lookup_[id] = index;
       packed_rects_.push_back({ 0, 0, (std::max)(0, width), (std::max)(0, height) });
       return packer_.addRect(packed_rects_.back());
@@ -218,7 +218,7 @@ namespace gmpi::gpu {
       std::vector<PackedRect> old_rects = std::move(packed_rects_);
       packed_rects_.reserve(lookup_.size());
       for (auto& packed : lookup_) {
-        int index = packed_rects_.size();
+        int index = static_cast<int>(packed_rects_.size());
         packed_rects_.push_back(old_rects[packed.second]);
         packed.second = index;
       }

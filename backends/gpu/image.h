@@ -144,7 +144,7 @@ namespace gmpi::gpu {
     int height() const { return atlas_map_.height(); }
     const gfx::TextureHandle& textureHandle();
     void setImageCoordinates(ImageVertex* vertices, const PackedImage& image) const {
-      setImageCoordinates(vertices, image, 0.0f, 0.0f, image.w(), image.h());
+      setImageCoordinates(vertices, image, 0.0f, 0.0f, static_cast<float>(image.w()), static_cast<float>(image.h()));
     }
     // Texture coordinates for `width` x `height` texels of the image from
     // (x, y) within it.

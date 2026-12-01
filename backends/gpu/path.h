@@ -83,7 +83,7 @@ namespace gmpi::gpu {
     int numPoints() const {
       int total = 0;
       for (const auto& path : paths_)
-        total += path.points.size();
+        total += static_cast<int>(path.points.size());
       return total;
     }
 
@@ -272,8 +272,8 @@ namespace gmpi::gpu {
     }
 
     static void setPathAtlasCoordinates(TextureVertex* vertices, const PackedPath& rect) {
-      float left = rect.x();
-      float top = rect.y();
+      float left = static_cast<float>(rect.x());
+      float top = static_cast<float>(rect.y());
       float right = left + rect.w();
       float bottom = top + rect.h();
 

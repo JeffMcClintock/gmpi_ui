@@ -44,7 +44,7 @@ namespace gmpi::gpu {
       ClampBounds clamp = clampToRect(shape.clamp, invalid_rect, x, y);
       return !shape.totallyClamped(clamp);
     };
-    return std::count_if(invalid_rects.begin(), invalid_rects.end(), check_overlap);
+    return static_cast<int>(std::count_if(invalid_rects.begin(), invalid_rects.end(), check_overlap));
   }
 
   template<typename T>
@@ -110,7 +110,8 @@ namespace gmpi::gpu {
             continue;
 
           clamp = clamp.withOffset(batch.x, batch.y);
-          setQuadPositions(results.vertices + vertex_index, shape, clamp, batch.x, batch.y);
+          setQuadPositions(results.vertices + vertex_index, shape, clamp, static_cast<float>(batch.x),
+                           static_cast<float>(batch.y));
           shape.setVertexData(results.vertices + vertex_index);
           results.radial_gradient = shape.radialGradient();
           vertex_index += kVerticesPerQuad;
@@ -213,10 +214,10 @@ namespace gmpi::gpu {
     virtual void submit(Layer& layer, int submit_pass, const std::vector<PositionedBatch>& others) = 0;
 
     bool overlapsShape(const BaseShape& shape) const {
-      int x = shape.x;
-      int y = shape.y;
-      int right = shape.x + shape.width;
-      int bottom = shape.y + shape.height;
+      int x = static_cast<int>(shape.x);
+      int y = static_cast<int>(shape.y);
+      int right = static_cast<int>(shape.x + shape.width);
+      int bottom = static_cast<int>(shape.y + shape.height);
       return std::any_of(areas_.begin(), areas_.end(), [x, y, right, bottom](auto& area) {
         return x < area.right && right > area.x && y < area.bottom && bottom > area.y;
       });
@@ -329,9 +330,10 @@ namespace gmpi::gpu {
     }
 
     int autoBatchIndex(const BaseShape& shape, BlendMode blend) const {
-      int match = batches_.size();
-      int insert = batches_.size();
-      for (int i = batches_.size() - 1; i >= 0; --i) {
+      int num_batches = static_cast<int>(batches_.size());
+      int match = num_batches;
+      int insert = num_batches;
+      for (int i = num_batches - 1; i >= 0; --i) {
         SubmitBatch* batch = batches_[i].get();
         if (batch->match(shape.batch_id, blend, shape.radialGradient(), shape.clip))
           match = i;
@@ -349,7 +351,7 @@ namespace gmpi::gpu {
       if (batches_.empty())
         return 0;
 
-      return batches_.size() - 1;
+      return static_cast<int>(batches_.size()) - 1;
     }
 
     int batchIndex(const BaseShape& shape, BlendMode blend) const {
@@ -385,7 +387,7 @@ namespace gmpi::gpu {
 
     void setManualBatching(bool manual) { manual_batching_ = manual; }
 
-    int numBatches() const { return batches_.size(); }
+    int numBatches() const { return static_cast<int>(batches_.size()); }
     bool isEmpty() const { return batches_.empty(); }
     SubmitBatch* batchAtIndex(int index) const { return batches_[index].get(); }
 

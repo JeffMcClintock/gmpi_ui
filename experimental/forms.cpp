@@ -383,6 +383,12 @@ ComboBox::ComboBox(gmpi::drawing::Rect bounds)
 	result.push_back(std::move(combo));
 }
 
+ComboBox::ComboBox(gmpi_forms::State<std::string>& list, gmpi_forms::State<int32_t>& value) : ComboBox(gmpi::drawing::Rect{})
+{
+	view->enum_list.setSource(&list);
+	view->enum_value.setSource(&value);
+}
+
 ComboBox::ComboBox(const std::vector<Item>& items, std::optional<int32_t> value, std::function<void(int32_t)> commit)
 {
 	std::string enumList; // "text=id,..."
@@ -404,8 +410,30 @@ TickBox::TickBox(std::optional<bool> value, std::function<void(bool)> commit)
 	tick->value.own(value.value_or(false));
 	tick->mixed = !value;
 	tick->validateAndSave = std::move(commit);
-	tick->bounds = rowBounds();
+
+	// a square at the left of its cell
+	const float side = (currentPage ? currentPage->style : PageStyle{}).rowHeight;
+	Grid cell({ .auto_rows = side, .auto_flow = builder::ViewParent::eAutoFlow::columns, .column_widths = { side } }, rowBounds());
+	tick->bounds = { 0.0f, 0.0f, side, side };
 	view = add(std::move(tick));
+}
+
+ColorSwatch::ColorSwatch(gmpi_forms::State<gmpi::drawing::Color>& value)
+{
+	auto swatch = std::make_unique<gmpi::ui::builder::ColorSwatchView>();
+	swatch->value.setSource(&value);
+	swatch->bounds = rowBounds();
+	view = add(std::move(swatch));
+}
+
+ColorSwatch::ColorSwatch(std::optional<gmpi::drawing::Color> value, std::function<void(gmpi::drawing::Color)> commit)
+{
+	auto swatch = std::make_unique<gmpi::ui::builder::ColorSwatchView>();
+	swatch->value.own(value.value_or(gmpi::drawing::Colors::Black));
+	swatch->mixed = !value;
+	swatch->validateAndSave = std::move(commit);
+	swatch->bounds = rowBounds();
+	view = add(std::move(swatch));
 }
 
 Button::Button(std::string_view caption, gmpi::drawing::Rect bounds)

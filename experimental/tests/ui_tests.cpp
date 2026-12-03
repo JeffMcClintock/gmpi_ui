@@ -516,5 +516,686 @@ TEST_F(TestUI, IntegerEditCommitsOnlyAChangedWholeNumber)
 	EXPECT_EQ((std::vector<int32_t>{ -7, 2147483647 }), committed);
 }
 
+// a colour picker that answers when told to.
+struct FakeColorDialog : public gmpi::api::IColorDialog
+{
+	gmpi::shared_ptr<gmpi::api::IColorDialogCallback> callback;
+
+	gmpi::ReturnCode showAsync(gmpi::api::IUnknown* pcallback) override
+	{
+		gmpi::shared_ptr<gmpi::api::IUnknown> unknown;
+		unknown = pcallback;
+		callback = unknown.as<gmpi::api::IColorDialogCallback>();
+		return gmpi::ReturnCode::Ok;
+	}
+
+	GMPI_QUERYINTERFACE_METHOD(gmpi::api::IColorDialog);
+	GMPI_REFCOUNT_NO_DELETE
+};
+
+struct FakeTextEdit : public gmpi::api::ITextEdit
+{
+	gmpi::shared_ptr<gmpi::api::ITextEditCallback> callback;
+
+	gmpi::ReturnCode setText(const char*) override { return gmpi::ReturnCode::Ok; }
+	gmpi::ReturnCode setAlignment(int32_t) override { return gmpi::ReturnCode::Ok; }
+	gmpi::ReturnCode setTextSize(float) override { return gmpi::ReturnCode::Ok; }
+	gmpi::ReturnCode showAsync(gmpi::api::IUnknown* pcallback) override
+	{
+		gmpi::shared_ptr<gmpi::api::IUnknown> unknown;
+		unknown = pcallback;
+		callback = unknown.as<gmpi::api::ITextEditCallback>();
+		return gmpi::ReturnCode::Ok;
+	}
+
+	GMPI_QUERYINTERFACE_METHOD(gmpi::api::ITextEdit);
+	GMPI_REFCOUNT_NO_DELETE
+};
+
+// records the items; a test picks one by calling its callback.
+struct FakePopupMenu : public gmpi::api::IPopupMenu
+{
+	struct Item
+	{
+		std::string text;
+		int32_t id{};
+		gmpi::shared_ptr<gmpi::api::IPopupMenuCallback> callback;
+	};
+	std::vector<Item> items;
+
+	gmpi::ReturnCode addItem(const char* text, int32_t id, int32_t, gmpi::api::IUnknown* pcallback) override
+	{
+		gmpi::shared_ptr<gmpi::api::IUnknown> unknown;
+		unknown = pcallback;
+		items.push_back({ text, id, unknown.as<gmpi::api::IPopupMenuCallback>() });
+		return gmpi::ReturnCode::Ok;
+	}
+	gmpi::ReturnCode setAlignment(int32_t) override { return gmpi::ReturnCode::Ok; }
+	gmpi::ReturnCode showAsync() override { return gmpi::ReturnCode::Ok; }
+
+	GMPI_QUERYINTERFACE_METHOD(gmpi::api::IPopupMenu);
+	GMPI_REFCOUNT_NO_DELETE
+};
+
+// records what it is opened on; a test answers by calling the callback.
+struct FakeFileDialog : public gmpi::api::IFileDialog
+{
+	std::string filename;
+	std::string directory;
+	gmpi::shared_ptr<gmpi::api::IFileDialogCallback> callback;
+
+	gmpi::ReturnCode addExtension(const char*, const char*) override { return gmpi::ReturnCode::Ok; }
+	gmpi::ReturnCode setInitialFilename(const char* text) override { filename = text; return gmpi::ReturnCode::Ok; }
+	gmpi::ReturnCode setInitialDirectory(const char* text) override { directory = text; return gmpi::ReturnCode::Ok; }
+	gmpi::ReturnCode showAsync(const gmpi::drawing::Rect*, gmpi::api::IUnknown* pcallback) override
+	{
+		gmpi::shared_ptr<gmpi::api::IUnknown> unknown;
+		unknown = pcallback;
+		callback = unknown.as<gmpi::api::IFileDialogCallback>();
+		return gmpi::ReturnCode::Ok;
+	}
+
+	GMPI_QUERYINTERFACE_METHOD(gmpi::api::IFileDialog);
+	GMPI_REFCOUNT_NO_DELETE
+};
+
+// offers a colour picker, a text editor, a menu and a file dialog.
+struct FakeDialogHost : public gmpi::api::IDialogHost
+{
+	FakeColorDialog dialog;
+	FakeTextEdit textEdit;
+	FakePopupMenu popupMenu;
+	FakeFileDialog fileDialog;
+	gmpi::drawing::Color openedOn{};
+
+	gmpi::ReturnCode createTextEdit(const gmpi::drawing::Rect*, gmpi::api::IUnknown** returnTextEdit) override
+	{
+		*returnTextEdit = static_cast<gmpi::api::ITextEdit*>(&textEdit);
+		return gmpi::ReturnCode::Ok;
+	}
+	gmpi::ReturnCode createPopupMenu(const gmpi::drawing::Rect*, gmpi::api::IUnknown** returnPopupMenu) override
+	{
+		*returnPopupMenu = static_cast<gmpi::api::IPopupMenu*>(&popupMenu);
+		return gmpi::ReturnCode::Ok;
+	}
+	gmpi::ReturnCode createKeyListener(const gmpi::drawing::Rect*, gmpi::api::IUnknown**) override { return gmpi::ReturnCode::NoSupport; }
+	gmpi::ReturnCode createFileDialog(int32_t, gmpi::api::IUnknown** returnDialog) override
+	{
+		*returnDialog = static_cast<gmpi::api::IFileDialog*>(&fileDialog);
+		return gmpi::ReturnCode::Ok;
+	}
+	gmpi::ReturnCode createStockDialog(int32_t, const char*, const char*, gmpi::api::IUnknown**) override { return gmpi::ReturnCode::NoSupport; }
+	gmpi::ReturnCode createColorDialog(gmpi::drawing::Color initialColor, gmpi::api::IUnknown** returnDialog) override
+	{
+		openedOn = initialColor;
+		*returnDialog = static_cast<gmpi::api::IColorDialog*>(&dialog);
+		return gmpi::ReturnCode::Ok;
+	}
+
+	GMPI_QUERYINTERFACE_METHOD(gmpi::api::IDialogHost);
+	GMPI_REFCOUNT_NO_DELETE
+};
+
+// A swatch shows its colour; a click opens the picker on it, and the colour picked reaches 'commit', even after a rebuild.
+TEST_F(TestUI, ColorSwatchPickReachesCommitAfterARebuild)
+{
+	gmpi::ui::builder::ViewParent builder;
+	gmpi::ui::builder::ThreadLocalCurrentBuilder = &builder;
+
+	const gmpi::drawing::Color red{ 1.0f, 0.0f, 0.0f };
+	const gmpi::drawing::Color blue{ 0.0f, 0.0f, 1.0f };
+
+	std::vector<gmpi::drawing::Color> committed;
+	gmpi::ui::ColorSwatch swatch(red, [&](gmpi::drawing::Color c) { committed.push_back(c); });
+	EXPECT_TRUE(swatch.view->value.get() == red);
+	EXPECT_FALSE(swatch.view->mixed);
+	swatch.view->setBounds({ 0.0f, 0.0f, 100.0f, 20.0f });
+
+	FakeDialogHost host;
+	gmpi_forms::Environment env;
+	env.dialogHost = &host;
+
+	gmpi::forms::primitive::Canvas canvas;
+	swatch.view->Render(&env, canvas);
+
+	ASSERT_EQ(1u, canvas.mouseTargets.size());
+	auto* target = dynamic_cast<gmpi::forms::primitive::RectangleMouseTarget*>(canvas.mouseTargets[0].get());
+	ASSERT_NE(nullptr, target);
+	EXPECT_FLOAT_EQ(100.0f, target->bounds.right) << "it fills its bounds";
+
+	target->onPointerDown_callback(nullptr);
+	EXPECT_TRUE(host.openedOn == red);
+	ASSERT_FALSE(host.dialog.callback.isNull());
+
+	builder.childViews.clear(); // the form rebuilt while the picker was open
+	host.dialog.callback->onComplete(gmpi::ReturnCode::Ok, blue);
+	ASSERT_EQ(1u, committed.size());
+	EXPECT_TRUE(committed[0] == blue);
+
+	host.dialog.callback->onComplete(gmpi::ReturnCode::Cancel, red);
+	EXPECT_EQ(1u, committed.size()) << "a cancel isn't a pick";
+}
+
+// With no single colour to show, it shows a dash.
+TEST_F(TestUI, ColorSwatchWithNoValueIsMixed)
+{
+	gmpi::ui::builder::ViewParent builder;
+	gmpi::ui::builder::ThreadLocalCurrentBuilder = &builder;
+
+	gmpi::ui::ColorSwatch swatch(std::nullopt, {});
+	EXPECT_TRUE(swatch.view->mixed);
+}
+
+struct AskingColor : public gmpi_forms::State<gmpi::drawing::Color>
+{
+	std::vector<gmpi::drawing::Color> asked;
+
+	void request(const gmpi::drawing::Color& v) override
+	{
+		asked.push_back(v);
+	}
+};
+
+// Bound to a State, the colour picked is asked of it, even after a rebuild. Once the State is gone, the pick is dropped.
+TEST_F(TestUI, ColorSwatchPickAsksItsState)
+{
+	const gmpi::drawing::Color red{ 1.0f, 0.0f, 0.0f };
+	const gmpi::drawing::Color blue{ 0.0f, 0.0f, 1.0f };
+
+	FakeDialogHost host;
+	gmpi_forms::Environment env;
+	env.dialogHost = &host;
+
+	gmpi::ui::builder::ViewParent builder;
+	gmpi::ui::builder::ThreadLocalCurrentBuilder = &builder;
+
+	// click a swatch showing 'color', which opens the picker.
+	const auto open = [&](gmpi_forms::State<gmpi::drawing::Color>& color)
+		{
+			gmpi::ui::ColorSwatch swatch(color);
+			swatch.view->setBounds({ 0.0f, 0.0f, 20.0f, 20.0f });
+
+			gmpi::forms::primitive::Canvas canvas;
+			swatch.view->Render(&env, canvas);
+
+			ASSERT_EQ(1u, canvas.mouseTargets.size());
+			auto* target = dynamic_cast<gmpi::forms::primitive::RectangleMouseTarget*>(canvas.mouseTargets[0].get());
+			ASSERT_NE(nullptr, target);
+
+			host.dialog.callback = {};
+			target->onPointerDown_callback(nullptr);
+			ASSERT_FALSE(host.dialog.callback.isNull());
+		};
+
+	auto asking = std::make_unique<AskingColor>();
+	asking->set(red);
+	open(*asking);
+	EXPECT_TRUE(host.openedOn == red) << "the picker opens on the colour shown";
+
+	builder.childViews.clear(); // the form rebuilt while the picker was open
+	host.dialog.callback->onComplete(gmpi::ReturnCode::Ok, blue);
+	ASSERT_EQ(1u, asking->asked.size()) << "the pick didn't reach the State after a rebuild";
+	EXPECT_TRUE(asking->asked[0] == blue);
+	EXPECT_TRUE(asking->get() == red) << "it shows nothing new until the model says so";
+
+	host.dialog.callback->onComplete(gmpi::ReturnCode::Cancel, red);
+	EXPECT_EQ(1u, asking->asked.size()) << "a cancel isn't a pick";
+
+	// the State is gone before the picker answers.
+	open(*asking);
+	builder.childViews.clear();
+	asking.reset();
+	host.dialog.callback->onComplete(gmpi::ReturnCode::Ok, blue);
+
+	// a plain State stores the colour picked.
+	gmpi_forms::State<gmpi::drawing::Color> plain{ red };
+	open(plain);
+	host.dialog.callback->onComplete(gmpi::ReturnCode::Ok, blue);
+	EXPECT_TRUE(plain.get() == blue);
+	builder.childViews.clear();
+}
+
+TEST_F(TestUI, TickBoxInALabeledRowIsASquareAtTheLeftOfItsCell)
+{
+	gmpi::ui::builder::ViewParent builder;
+	gmpi::ui::builder::ThreadLocalCurrentBuilder = &builder;
+
+	gmpi::ui::PageStyle style;
+	style.scrolls = false;
+
+	gmpi::ui::builder::TickBox* tick{};
+	gmpi::ui::builder::TextLabelView* label{};
+	{
+		gmpi::ui::Page page({ 0.0f, 0.0f, 200.0f, 100.0f }, style);
+		gmpi::ui::LabeledRow row;
+		label = gmpi::ui::Label("Enabled").view;
+		tick = gmpi::ui::TickBox(true, {}).view;
+	}
+	builder.doChildLayout();
+
+	const auto box = tick->getBounds();
+	EXPECT_FLOAT_EQ(style.rowHeight, getWidth(box));
+	EXPECT_FLOAT_EQ(style.rowHeight, getHeight(box));
+	EXPECT_FLOAT_EQ(label->getBounds().right + style.gap, box.left);
+	EXPECT_FLOAT_EQ(label->getBounds().top, box.top);
+}
+
+// shows a model's value: an entry asks the model, and nothing is stored here.
+struct AskingState : public gmpi_forms::State<bool>
+{
+	std::vector<bool> asked;
+
+	void request(const bool& v) override
+	{
+		asked.push_back(v);
+	}
+};
+
+TEST_F(TestUI, ToggleSwitchClickAsksItsState)
+{
+	gmpi_forms::State<bool> plain;
+	AskingState asking;
+
+	gmpi::ui::builder::ViewParent builder;
+	gmpi::ui::builder::ThreadLocalCurrentBuilder = &builder;
+
+	const auto click = [](gmpi::ui::builder::ToggleSwitch* view)
+		{
+			view->setBounds({ 0.0f, 0.0f, 100.0f, 20.0f });
+
+			gmpi_forms::Environment env;
+			gmpi::forms::primitive::Canvas canvas;
+			view->Render(&env, canvas);
+
+			ASSERT_EQ(1u, canvas.mouseTargets.size());
+			auto* target = dynamic_cast<gmpi::forms::primitive::RectangleMouseTarget*>(canvas.mouseTargets[0].get());
+			ASSERT_NE(nullptr, target);
+			target->onPointerDown_callback(nullptr);
+		};
+
+	gmpi::ui::ToggleSwitch stores("Plain", plain);
+	click(stores.view);
+	EXPECT_TRUE(plain.get()) << "a plain State stores the entry";
+
+	gmpi::ui::ToggleSwitch asks("Asking", asking);
+	click(asks.view);
+	EXPECT_EQ(std::vector<bool>{ true }, asking.asked);
+	EXPECT_FALSE(asks.view->value.get()) << "it shows nothing new until the model says so";
+
+	asking.set(true); // the model's answer
+	EXPECT_TRUE(asks.view->value.get());
+
+	// its own validateAndSave takes the click instead
+	std::vector<bool> saved;
+	asks.view->validateAndSave = [&](bool v) { saved.push_back(v); };
+	click(asks.view);
+	EXPECT_EQ(std::vector<bool>{ false }, saved);
+	EXPECT_EQ(1u, asking.asked.size());
+}
+
+// shows a model's text: an entry asks the model, and nothing is stored here.
+struct AskingText : public gmpi_forms::State<std::string>
+{
+	std::vector<std::string> asked;
+
+	void request(const std::string& v) override
+	{
+		asked.push_back(v);
+	}
+};
+
+struct FakeVisualParent : public gmpi::forms::primitive::IVisualParent
+{
+	gmpi::forms::primitive::displayList list;
+
+	void Invalidate(gmpi::drawing::Rect) const override {}
+	gmpi_forms::Environment* getEnvironment() override { return {}; }
+	gmpi::forms::primitive::displayList& getDisplayList() override { return list; }
+	gmpi::drawing::Matrix3x2 getTransform() const override { return {}; }
+};
+
+TEST_F(TestUI, TextEditEntryAsksItsState)
+{
+	gmpi_forms::State<std::string> plain{ "before" };
+	AskingText asking;
+
+	gmpi::ui::builder::ViewParent builder;
+	gmpi::ui::builder::ThreadLocalCurrentBuilder = &builder;
+
+	FakeDialogHost host;
+	gmpi_forms::Environment env;
+	env.dialogHost = &host;
+	FakeVisualParent parent;
+
+	// click the box, which opens the editor.
+	const auto open = [&](gmpi::ui::builder::TextEditView* view)
+		{
+			view->setBounds({ 0.0f, 0.0f, 100.0f, 20.0f });
+
+			gmpi::forms::primitive::Canvas canvas;
+			view->Render(&env, canvas);
+			for (auto& visual : canvas.visuals)
+				visual->parent = &parent;
+
+			ASSERT_EQ(1u, canvas.mouseTargets.size());
+			auto* target = dynamic_cast<gmpi::forms::primitive::RectangleMouseTarget*>(canvas.mouseTargets[0].get());
+			ASSERT_NE(nullptr, target);
+
+			host.textEdit.callback = {};
+			target->onPointerDown_callback(nullptr);
+			ASSERT_FALSE(host.textEdit.callback.isNull());
+		};
+
+	// type 'entry' into the editor, and end the edit.
+	const auto enter = [&](const char* entry)
+		{
+			host.textEdit.callback->onChanged(entry);
+			host.textEdit.callback->onComplete(gmpi::ReturnCode::Ok);
+		};
+
+	const auto type = [&](gmpi::ui::builder::TextEditView* view, const char* entry)
+		{
+			open(view);
+			enter(entry);
+		};
+
+	gmpi::ui::TextEdit stores(plain);
+	type(stores.view, "typed");
+	EXPECT_EQ("typed", plain.get()) << "a plain State stores the entry";
+
+	gmpi::ui::TextEdit asks(asking);
+	type(asks.view, "typed");
+	EXPECT_EQ(std::vector<std::string>{ "typed" }, asking.asked);
+	EXPECT_EQ("", asks.view->text.get()) << "it shows nothing new until the model says so";
+
+	// its own validateAndSave takes the entry instead
+	std::vector<std::string> saved;
+	gmpi::ui::TextEdit saves(asking, [&](const std::string& v) { saved.push_back(v); });
+	type(saves.view, "again");
+	EXPECT_EQ(std::vector<std::string>{ "again" }, saved);
+	EXPECT_EQ(1u, asking.asked.size());
+
+	// the edit ends after a rebuild took the box: the entry still reaches its State.
+	gmpi::ui::TextEdit later(asking);
+	open(later.view);
+	builder.childViews.clear();
+	enter("later");
+	EXPECT_EQ((std::vector<std::string>{ "typed", "later" }), asking.asked) << "the entry was lost in the rebuild";
+
+	// a State gone before the edit ends asks nothing.
+	auto doomed = std::make_unique<AskingText>();
+	gmpi::ui::TextEdit gone(*doomed);
+	open(gone.view);
+	builder.childViews.clear();
+	doomed.reset();
+	enter("lost");
+}
+
+struct AskingChoice : public gmpi_forms::State<int32_t>
+{
+	std::vector<int32_t> asked;
+
+	void request(const int32_t& v) override
+	{
+		asked.push_back(v);
+	}
+};
+
+TEST_F(TestUI, ComboBoxChoiceAsksItsState)
+{
+	gmpi_forms::State<std::string> list{ "Sine=10,Saw=20,Square=30" };
+	AskingChoice asking;
+
+	FakeDialogHost host;
+	gmpi_forms::Environment env;
+	env.dialogHost = &host;
+	FakeVisualParent parent;
+
+	gmpi::ui::builder::ViewParent builder;
+	gmpi::ui::builder::ThreadLocalCurrentBuilder = &builder;
+
+	gmpi::ui::ComboBox combo(list, asking);
+	combo.view->setBounds({ 0.0f, 0.0f, 100.0f, 20.0f });
+
+	gmpi::forms::primitive::Canvas canvas;
+	combo.view->Render(&env, canvas);
+	for (auto& visual : canvas.visuals)
+		visual->parent = &parent;
+
+	ASSERT_EQ(1u, canvas.mouseTargets.size());
+	auto* target = dynamic_cast<gmpi::forms::primitive::RectangleMouseTarget*>(canvas.mouseTargets[0].get());
+	ASSERT_NE(nullptr, target);
+	target->onPointerDown_callback(nullptr);
+
+	ASSERT_EQ(3u, host.popupMenu.items.size());
+	host.popupMenu.items[1].callback->onComplete(gmpi::ReturnCode::Ok, host.popupMenu.items[1].id); // Saw
+
+	EXPECT_EQ(std::vector<int32_t>{ 20 }, asking.asked);
+	EXPECT_EQ(0, combo.view->enum_value.get()) << "it shows nothing new until the model says so";
+}
+
+// counts its owners: a real list with none is deleted.
+struct CountedPopupMenu : public FakePopupMenu
+{
+	int32_t owners{};
+
+	int32_t addRef() override { return ++owners; }
+	int32_t release() override { return --owners; }
+};
+
+struct CountedMenuHost : public FakeDialogHost
+{
+	CountedPopupMenu menu;
+
+	gmpi::ReturnCode createPopupMenu(const gmpi::drawing::Rect*, gmpi::api::IUnknown** returnPopupMenu) override
+	{
+		menu.addRef();
+		*returnPopupMenu = static_cast<gmpi::api::IPopupMenu*>(&menu);
+		return gmpi::ReturnCode::Ok;
+	}
+};
+
+// asked for a choice, it rebuilds the view.
+struct RebuildingChoice : public gmpi_forms::State<int32_t>
+{
+	gmpi::ui::builder::ViewParent* views{};
+
+	void request(const int32_t&) override
+	{
+		views->clear();
+	}
+};
+
+// A choice may rebuild the view, the combo with it: its list outlasts the callback that is called from it.
+TEST_F(TestUI, ComboBoxChoiceMayRebuildItsView)
+{
+	gmpi_forms::State<std::string> list{ "Sine=10,Saw=20" };
+	RebuildingChoice choice;
+
+	CountedMenuHost host;
+	gmpi_forms::Environment env;
+	env.dialogHost = &host;
+	FakeVisualParent parent;
+
+	gmpi::ui::builder::ViewParent builder;
+	gmpi::ui::builder::ThreadLocalCurrentBuilder = &builder;
+	choice.views = &builder;
+
+	gmpi::ui::ComboBox combo(list, choice);
+	combo.view->setBounds({ 0.0f, 0.0f, 100.0f, 20.0f });
+
+	gmpi::forms::primitive::Canvas canvas;
+	combo.view->Render(&env, canvas);
+	for (auto& visual : canvas.visuals)
+		visual->parent = &parent;
+
+	ASSERT_EQ(1u, canvas.mouseTargets.size());
+	auto* target = dynamic_cast<gmpi::forms::primitive::RectangleMouseTarget*>(canvas.mouseTargets[0].get());
+	ASSERT_NE(nullptr, target);
+	target->onPointerDown_callback(nullptr);
+	ASSERT_EQ(1, host.menu.owners) << "the combo's";
+
+	ASSERT_EQ(2u, host.menu.items.size());
+	host.menu.items[1].callback->onComplete(gmpi::ReturnCode::Ok, host.menu.items[1].id);
+
+	EXPECT_TRUE(builder.childViews.empty()) << "the choice didn't rebuild the view";
+	EXPECT_EQ(1, host.menu.owners) << "the list was let go under its own callback";
+}
+
+// The list answers when it closes, perhaps after a rebuild took the combo: the choice still reaches its State, read from the list shown.
+TEST_F(TestUI, ComboBoxChoiceOutlivesARebuild)
+{
+	gmpi_forms::State<std::string> list{ "Sine=10,Saw=20" };
+	AskingChoice asking;
+
+	CountedMenuHost host;
+	gmpi_forms::Environment env;
+	env.dialogHost = &host;
+	FakeVisualParent parent;
+
+	gmpi::ui::builder::ViewParent builder;
+	gmpi::ui::builder::ThreadLocalCurrentBuilder = &builder;
+
+	// click a combo showing 'value', which opens its list.
+	const auto open = [&](gmpi_forms::State<int32_t>& value)
+		{
+			gmpi::ui::ComboBox combo(list, value);
+			combo.view->setBounds({ 0.0f, 0.0f, 100.0f, 20.0f });
+
+			gmpi::forms::primitive::Canvas canvas;
+			combo.view->Render(&env, canvas);
+			for (auto& visual : canvas.visuals)
+				visual->parent = &parent;
+
+			ASSERT_EQ(1u, canvas.mouseTargets.size());
+			auto* target = dynamic_cast<gmpi::forms::primitive::RectangleMouseTarget*>(canvas.mouseTargets[0].get());
+			ASSERT_NE(nullptr, target);
+
+			host.menu.items.clear();
+			target->onPointerDown_callback(nullptr);
+			ASSERT_EQ(2u, host.menu.items.size());
+		};
+
+	open(asking);
+	builder.childViews.clear(); // the form rebuilt while the list was open
+	list.set("Square=30,Triangle=40"); // and what it lists changed
+	host.menu.items[1].callback->onComplete(gmpi::ReturnCode::Ok, host.menu.items[1].id); // Saw
+	EXPECT_EQ(std::vector<int32_t>{ 20 }, asking.asked) << "the choice was lost in the rebuild, or read from a list it didn't show";
+
+	// a State gone before the list answers asks nothing.
+	auto doomed = std::make_unique<AskingChoice>();
+	open(*doomed);
+	builder.childViews.clear();
+	doomed.reset();
+	host.menu.items[0].callback->onComplete(gmpi::ReturnCode::Ok, host.menu.items[0].id);
+}
+
+TEST_F(TestUI, TickBoxClickAsksItsState)
+{
+	AskingState asking;
+
+	gmpi::ui::builder::ViewParent builder;
+	gmpi::ui::builder::ThreadLocalCurrentBuilder = &builder;
+
+	auto owned = std::make_unique<gmpi::ui::builder::TickBox>(asking);
+	auto* tick = owned.get();
+	builder.push_back(std::move(owned));
+	tick->setBounds({ 0.0f, 0.0f, 20.0f, 20.0f });
+
+	gmpi_forms::Environment env;
+	gmpi::forms::primitive::Canvas canvas;
+	tick->Render(&env, canvas);
+
+	ASSERT_EQ(1u, canvas.mouseTargets.size());
+	auto* target = dynamic_cast<gmpi::forms::primitive::RectangleMouseTarget*>(canvas.mouseTargets[0].get());
+	ASSERT_NE(nullptr, target);
+	target->onPointerDown_callback(nullptr);
+
+	EXPECT_EQ(std::vector<bool>{ true }, asking.asked);
+	EXPECT_FALSE(tick->value.get());
+}
+
+TEST_F(TestUI, FileBrowsePickAsksItsState)
+{
+	gmpi_forms::State<std::string> plain{ "C:/sounds/kick.wav" };
+	AskingText asking;
+
+	FakeDialogHost host;
+	gmpi_forms::Environment env;
+	env.dialogHost = &host;
+
+	gmpi::ui::builder::ViewParent builder;
+	gmpi::ui::builder::ThreadLocalCurrentBuilder = &builder;
+
+	const auto button = [&](gmpi_forms::State<std::string>& value)
+		{
+			auto owned = std::make_unique<gmpi::ui::builder::FileBrowseButtonView>(gmpi::drawing::Rect{ 0.0f, 0.0f, 20.0f, 20.0f });
+			auto* view = owned.get();
+			view->value.setSource(&value);
+			builder.push_back(std::move(owned));
+			return view;
+		};
+
+	// click the button, which opens the dialog.
+	const auto open = [&](gmpi::ui::builder::FileBrowseButtonView* view)
+		{
+			gmpi::forms::primitive::Canvas canvas;
+			view->Render(&env, canvas);
+
+			ASSERT_EQ(1u, canvas.mouseTargets.size());
+			auto* target = dynamic_cast<gmpi::forms::primitive::RectangleMouseTarget*>(canvas.mouseTargets[0].get());
+			ASSERT_NE(nullptr, target);
+
+			host.fileDialog.callback = {};
+			target->onPointerDown_callback(nullptr);
+			ASSERT_FALSE(host.fileDialog.callback.isNull());
+		};
+
+	// then pick 'path' in it. No path: cancel it.
+	const auto pick = [&](gmpi::ui::builder::FileBrowseButtonView* view, const char* path)
+		{
+			open(view);
+			host.fileDialog.callback->onComplete(path ? gmpi::ReturnCode::Ok : gmpi::ReturnCode::Cancel, path ? path : "");
+		};
+
+	auto* stores = button(plain);
+	pick(stores, "C:/sounds/snare.wav");
+	EXPECT_EQ("kick.wav", host.fileDialog.filename) << "the dialog opens on the file shown";
+	EXPECT_EQ("C:/sounds/snare.wav", plain.get()) << "a plain State stores the file picked";
+
+	auto* asks = button(asking);
+	pick(asks, nullptr);
+	EXPECT_TRUE(asking.asked.empty()) << "a cancelled dialog asks nothing";
+
+	pick(asks, "C:/sounds/hat.wav");
+	EXPECT_EQ(std::vector<std::string>{ "C:/sounds/hat.wav" }, asking.asked);
+	EXPECT_EQ("", asks->value.get()) << "it shows nothing new until the model says so";
+
+	// its own validateAndSave takes the file instead
+	std::vector<std::string> saved;
+	asks->validateAndSave = [&](const std::string& v) { saved.push_back(v); };
+	pick(asks, "C:/sounds/clap.wav");
+	EXPECT_EQ(std::vector<std::string>{ "C:/sounds/clap.wav" }, saved);
+	EXPECT_EQ(1u, asking.asked.size());
+
+	// the dialog answers when it closes, perhaps after a rebuild took the button.
+	open(asks);
+	builder.childViews.clear();
+	host.fileDialog.callback->onComplete(gmpi::ReturnCode::Ok, "C:/sounds/tom.wav");
+	EXPECT_EQ((std::vector<std::string>{ "C:/sounds/clap.wav", "C:/sounds/tom.wav" }), saved) <<"the file picked was lost in the rebuild";
+
+	open(button(asking));
+	builder.childViews.clear();
+	host.fileDialog.callback->onComplete(gmpi::ReturnCode::Ok, "C:/sounds/ride.wav");
+	EXPECT_EQ((std::vector<std::string>{ "C:/sounds/hat.wav", "C:/sounds/ride.wav" }), asking.asked) << "the file picked was lost in the rebuild";
+
+	// a State gone before the dialog answers asks nothing.
+	auto doomed = std::make_unique<AskingText>();
+	open(button(*doomed));
+	builder.childViews.clear();
+	doomed.reset();
+	host.fileDialog.callback->onComplete(gmpi::ReturnCode::Ok, "C:/sounds/crash.wav");
+}
+
 } // namespace UnitTestSynthEdit
 

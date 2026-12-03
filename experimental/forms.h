@@ -276,6 +276,8 @@ public:
 	};
 
 	ComboBox(gmpi::drawing::Rect bounds);
+	// shows 'value', an id in 'list' ("name=id,..."); the id picked goes to 'value'
+	ComboBox(gmpi_forms::State<std::string>& list, gmpi_forms::State<int32_t>& value);
 	// shows 'value' (an item's id), or "Multiple values" when there is none; 'commit' gets the id picked
 	ComboBox(const std::vector<Item>& items, std::optional<int32_t> value, std::function<void(int32_t)> commit);
 };
@@ -287,6 +289,17 @@ struct TickBox
 
 	// shows 'value', or a dash when there is none; 'commit' gets the value the click asks for
 	TickBox(std::optional<bool> value, std::function<void(bool)> commit);
+};
+
+// A colour, filling its bounds; clicking it opens the colour picker.
+struct ColorSwatch
+{
+	gmpi::ui::builder::ColorSwatchView* view = {};
+
+	// shows 'value'; the colour picked is asked of it
+	ColorSwatch(gmpi_forms::State<gmpi::drawing::Color>& value);
+	// shows 'value', or a dash when there is none; 'commit' gets the colour picked
+	ColorSwatch(std::optional<gmpi::drawing::Color> value, std::function<void(gmpi::drawing::Color)> commit);
 };
 
 // A push button. `onClick` is the whole interface:
@@ -326,7 +339,7 @@ struct TextEdit
 
 	TextEdit(
 		gmpi_forms::State<std::string>& pname
-		// new. clean separated one-way back-channel.
+		// when given, an entry goes here instead of to the State.
 		, std::function <void(const std::string&)> validateAndSave = {}
 	);
 

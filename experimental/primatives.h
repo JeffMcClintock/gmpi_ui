@@ -58,6 +58,7 @@ private:
 
 public:
 	gmpi::shared_ptr<gmpi::api::IDialogHost> dialogHost; // bit odd here.
+	gmpi::shared_ptr<gmpi::api::IPopupMenu> popupInUse;  // a list whose choice is being acted on: that may rebuild its view
 
 	template <typename T>
 	void reg(StateRef<T>& state, std::string path)

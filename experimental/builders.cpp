@@ -142,14 +142,18 @@ void TextEditView::Render(gmpi_forms::Environment* env, primitive::Canvas& canva
 				textEdit->setAlignment(flags);
 				textEdit->setText(mixed ? "" : tbox->text.c_str());
 
+				// it answers when the edit ends, perhaps after a rebuild: it gets what outlives this box.
+				std::function<void(const std::string&)> commit = validateAndSave;
+				if (!commit)
+					commit = text.requestLater();
+
 				textEdit->showAsync(
 					new gmpi::sdk::TextEditCallback
 					(
-						[this](const std::string& newValue)
+						[commit = std::move(commit)](const std::string& newValue)
 						{
-							// one-way: route the committed value through the back-channel (UI -> model).
-							if (validateAndSave)
-								validateAndSave(newValue);
+							if (commit)
+								commit(newValue);
 						}
 					)
 				);
@@ -271,16 +275,20 @@ void ComboBoxView::Render(gmpi_forms::Environment* env, primitive::Canvas& canva
 					// TODO: !!! set font (at least height).
 					combo->setAlignment((int32_t)gmpi::drawing::TextAlignment::Leading);
 
+					// it answers when it closes, perhaps after a rebuild: it gets what outlives this box, and the list it shows.
+					std::function<void(int32_t)> commit = validateAndSave;
+					if (!commit)
+						commit = enum_value.requestLater();
+
 					// Single per-item callback shared across all items: only the chosen item's callback fires.
 					gmpi::shared_ptr<gmpi::api::IUnknown> callback;
 					callback.attach(new gmpi::sdk::PopupMenuCallback(
-						[this](int32_t selectedIndex)
+						[env, menu = combo.get(), shown = enum_list.get(), commit = std::move(commit)](int32_t selectedIndex)
 						{
-							const int32_t selectedId = enumListLookupIndex(enum_list.get(), selectedIndex).id;
+							env->popupInUse = menu; // the choice may rebuild the view: the list outlasts its callback. Not owned here, which would be a cycle.
 
-							// one-way: route the selection through the back-channel (UI -> model).
-							if(validateAndSave)
-								validateAndSave(selectedId);
+							if (commit)
+								commit(enumListLookupIndex(shown, selectedIndex).id);
 						}
 					));
 
@@ -301,9 +309,7 @@ void TickBox::Render(gmpi_forms::Environment* env, primitive::Canvas& canvas) co
 {
 	const auto& theme = currentTheme();
 
-	// a square at the left of the cell
-	auto box = getBounds();
-	box.right = (std::min)(box.right, box.left + getHeight(box));
+	const auto box = getBounds();
 
 	// Mac CoreText can fail to render when the text box is too small.
 	// Use a slightly larger rect than the visible background; symmetric
@@ -352,9 +358,10 @@ void TickBox::Render(gmpi_forms::Environment* env, primitive::Canvas& canvas) co
 
 			clickDetector->onPointerDown_callback = [this, clickDetector](const primitive::PointerEvent*)
 				{
-					// one-way: route the toggled value through the back-channel (UI -> model).
 					if(validateAndSave)
 						validateAndSave(mixed || !value.get());
+					else
+						value.request(mixed || !value.get());
 				};
 
 			// don't work?
@@ -423,9 +430,10 @@ void ToggleSwitch::Render(gmpi_forms::Environment* env, primitive::Canvas& canva
 
 		clickDetector->onPointerDown_callback = [this, clickDetector](const primitive::PointerEvent*)
 			{
-				// one-way: route the toggled value through the back-channel (UI -> model).
 				if (validateAndSave)
 					validateAndSave(!value.get());
+				else
+					value.request(!value.get());
 			};
 
 		// don't work?
@@ -764,18 +772,84 @@ void FileBrowseButtonView::Render(gmpi_forms::Environment* env, primitive::Canva
 					fileDialog->addExtension(filename.extension().string().substr(1).c_str()); // without the dot
 				fileDialog->addExtension("*");
 
+				// it answers when it closes, perhaps after a rebuild: it gets what outlives this button.
+				std::function<void(const std::string&)> commit = validateAndSave;
+				if (!commit)
+					commit = value.requestLater();
+
 				fileDialog->showAsync(
 					nullptr,
 					new gmpi::sdk::FileDialogCallback(
-						[this](const std::string& selectedPath) -> void
+						[commit = std::move(commit)](const std::string& selectedPath) -> void
 						{
-							// one-way: route the chosen path through the back-channel (UI -> model).
-							if (validateAndSave)
-								validateAndSave(selectedPath);
+							if (commit)
+								commit(selectedPath);
 						})
 				);
 			};
 	}
+}
+
+void ColorSwatchView::Render(gmpi_forms::Environment* env, primitive::Canvas& canvas) const
+{
+	const auto& theme = currentTheme();
+
+	// inset a touch, so it doesn't touch its neighbours
+	auto swatch = getBounds();
+	swatch.left += 2.f;
+	swatch.top += 2.f;
+	swatch.right -= 2.f;
+	swatch.bottom -= 2.f;
+
+	auto style = new primitive::ShapeStyle();
+	style->fillColor = mixed ? theme.controlBackground : value.get();
+	style->strokeColor = theme.separator; // keeps a light or transparent colour visible
+	canvas.add(style);
+	canvas.add(new primitive::Rectangle(style, swatch));
+
+	if (mixed)
+	{
+		auto textStyle = new primitive::TextBoxStyle(theme.controlText, gmpi::drawing::Colors::TransparentBlack);
+		textStyle->textAlignment = (int)gmpi::drawing::TextAlignment::Center;
+		canvas.add(textStyle);
+
+		// larger than the swatch: Mac CoreText can fail to render in a small text box (see TickBox).
+		auto textArea = getBounds();
+		textArea.left -= 6.f;
+		textArea.right += 6.f;
+		textArea.bottom += 8.f;
+		canvas.add(new primitive::TextBox(textStyle, textArea, "\xE2\x80\x93")); // en dash
+	}
+
+	if (readOnly)
+		return;
+
+	auto clickDetector = new primitive::RectangleMouseTarget(getBounds());
+	canvas.add(clickDetector);
+
+	clickDetector->onPointerDown_callback = [this, env](const primitive::PointerEvent*)
+		{
+			if (!env || !env->dialogHost)
+				return;
+
+			gmpi::shared_ptr<gmpi::api::IUnknown> unknown;
+			env->dialogHost->createColorDialog(mixed ? gmpi::drawing::Colors::Black : value.get(), unknown.put());
+			colorDialog = unknown.as<gmpi::api::IColorDialog>();
+			if (!colorDialog)
+				return; // no picker on this platform
+
+			// it answers when it closes, perhaps after a rebuild: it gets what outlives this swatch.
+			std::function<void(gmpi::drawing::Color)> commit = validateAndSave;
+			if (!commit)
+				commit = value.requestLater();
+
+			colorDialog->showAsync(new gmpi::sdk::ColorDialogCallback(
+				[commit = std::move(commit)](gmpi::drawing::Color picked)
+				{
+					if (commit)
+						commit(picked);
+				}));
+		};
 }
 
 void PopupMenuView::Render(gmpi_forms::Environment* env, primitive::Canvas& canvas) const

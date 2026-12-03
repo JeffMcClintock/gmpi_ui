@@ -311,6 +311,7 @@ struct TextEditView : public View
 
 	mutable gmpi::shared_ptr<gmpi::api::ITextEdit> textEdit;
 
+	// when set, an entry goes here instead of to the State. The editor gets a copy of either, so a rebuild while it is open doesn't lose the entry.
 	std::function <void(const std::string&)> validateAndSave;
 
 	TextEditView(std::string path = {});
@@ -336,8 +337,7 @@ struct ComboBoxView : public View
 
 	mutable gmpi::shared_ptr<gmpi::api::IPopupMenu> combo;
 
-	// new. clean separated one-way back-channel (mirrors TextEditView::validateAndSave).
-	// when set, a selection routes the chosen enum id here instead of writing 'enum_value' directly.
+	// when set, the id chosen goes here instead of to the State. The list gets a copy of either, so a rebuild while it is open doesn't lose the choice.
 	std::function <void(int32_t)> validateAndSave;
 
 	ComboBoxView()
@@ -363,6 +363,7 @@ struct ComboBoxView : public View
 	}
 };
 
+// A tick box, filling its bounds.
 struct TickBox : public View
 {
 	gmpi::drawing::Rect bounds;
@@ -370,8 +371,7 @@ struct TickBox : public View
 	bool mixed = false; // several values: shows a dash, and a click ticks
 	mutable gmpi_forms::StateRef<bool> value;
 
-	// new. clean separated one-way back-channel (mirrors TextEditView::validateAndSave).
-	// when set, a click routes the new value here instead of writing 'value' directly.
+	// when set, a click goes here instead of to the State.
 	std::function <void(bool)> validateAndSave;
 
 	TickBox()
@@ -411,7 +411,7 @@ struct ToggleSwitch : public View
 	mutable gmpi_forms::StateRef<bool> value;
 	mutable gmpi_forms::StateRef<std::string> text;
 
-	// new. clean separated one-way back-channel (mirrors TextEditView::validateAndSave).
+	// when set, a click goes here instead of to the State.
 	std::function <void(bool)> validateAndSave;
 
 	ToggleSwitch(
@@ -432,9 +432,6 @@ struct ToggleSwitch : public View
 			{
 				setDirty();
 			});
-
-		// direct State-is-model: a click writes the bound State (the model) via the back-channel.
-		validateAndSave = [&pvalue](bool v) { pvalue.set(v); };
 	}
 
 	void Render(gmpi_forms::Environment* env, gmpi::forms::primitive::Canvas& canvas) const override;
@@ -454,8 +451,7 @@ struct FileBrowseButtonView : public View
 	mutable gmpi_forms::StateRef<std::string> value;
 	mutable gmpi::shared_ptr<gmpi::api::IFileDialog> fileDialog; // needs to be kept alive, so it can be called async.
 
-	// new. clean separated one-way back-channel (mirrors TextEditView::validateAndSave).
-	// when set, a chosen path routes here instead of writing 'value' directly.
+	// when set, the path picked goes here instead of to the State. The dialog gets a copy of either, so a rebuild while it is open doesn't lose the pick.
 	std::function <void(const std::string&)> validateAndSave;
 
 	// Which native dialog to open. The default suits the common case: naming an existing
@@ -470,6 +466,37 @@ struct FileBrowseButtonView : public View
 	std::string initialDirectory;
 
 	FileBrowseButtonView(gmpi::drawing::Rect bounds) : bounds(bounds) {}
+
+	void Render(gmpi_forms::Environment* env, gmpi::forms::primitive::Canvas& canvas) const override;
+	gmpi::drawing::Rect getBounds() const override
+	{
+		return bounds;
+	}
+	void setBounds(gmpi::drawing::Rect newBounds) override
+	{
+		bounds = newBounds;
+	}
+};
+
+// A colour, filling its bounds. Clicking it opens the native colour picker.
+struct ColorSwatchView : public View
+{
+	gmpi::drawing::Rect bounds;
+	bool readOnly = false;
+	bool mixed = false; // several values: shows a dash, and the picker opens on black
+	mutable gmpi_forms::StateRef<gmpi::drawing::Color> value;
+	mutable gmpi::shared_ptr<gmpi::api::IColorDialog> colorDialog; // kept alive for the async call
+
+	// takes the colour picked, instead of a request to 'value'. The picker gets a copy of either, so a rebuild while it is open doesn't lose the pick.
+	std::function<void(gmpi::drawing::Color)> validateAndSave;
+
+	ColorSwatchView()
+	{
+		value.addObserver([this]()
+			{
+				setDirty();
+			});
+	}
 
 	void Render(gmpi_forms::Environment* env, gmpi::forms::primitive::Canvas& canvas) const override;
 	gmpi::drawing::Rect getBounds() const override

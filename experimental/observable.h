@@ -24,6 +24,7 @@ private:
 	// model-side side-effect callbacks (e.g. mark-document-modified, notify views). add-only:
 	// they live as long as the owning model object, which owns this State as a member.
 	std::vector<std::function<void(void)>> observers;
+	std::shared_ptr<State*> alive; // see requestLater(): nulled as this dies
 
 public:
 	// bound StateRefs (the view layer). auto-managed: a StateRef (un)registers itself via
@@ -55,6 +56,9 @@ public:
 		assert(watchers.empty() && "a StateRef outlives this State - release the visuals BEFORE the states they point to");
 		for (auto* w : watchers)
 			w->state = nullptr;
+
+		if (alive)
+			*alive = nullptr;
 	}
 
 	void set(const T& v)
@@ -102,6 +106,26 @@ public:
 		return value;
 	}
 
+	// a widget's entry. Stored here; a State that shows a model's value asks the model instead.
+	virtual void request(const T& v)
+	{
+		set(v);
+	}
+
+	// an entry that comes later, perhaps after this State is gone: a picker answers when it closes.
+	// Here a request() while this State lives. A State that shows a model's value may hand out what reaches the model.
+	virtual std::function<void(const T&)> requestLater()
+	{
+		if (!alive)
+			alive = std::make_shared<State*>(this);
+
+		return [lives = std::weak_ptr<State*>(alive)](const T& v)
+			{
+				if (const auto self = lives.lock(); self && *self)
+					(*self)->request(v);
+			};
+	}
+
 	void release(StateRef<T>* s)
 	{
 		watchers.erase(
@@ -142,10 +166,19 @@ struct StateRef : public thing
 		return state->get();
 	}
 
-	// Read-only handle: a StateRef observes/displays a State; it cannot write it directly.
-	// UI -> model goes through a widget's 'validateAndSave' back-channel (which calls the model's
-	// own setter). A widget that genuinely owns/drives its source state writes it explicitly via
-	// getSource()->set().
+	// A StateRef shows a State, and never stores a value in it. A widget's entry goes to request(),
+	// or to the widget's own 'validateAndSave' when it has one.
+	void request(const T& v) const
+	{
+		if (state)
+			state->request(v);
+	}
+
+	// see State::requestLater(). None while it shows no State.
+	std::function<void(const T&)> requestLater() const
+	{
+		return state ? state->requestLater() : std::function<void(const T&)>{};
+	}
 
 	void addObserver(std::function<void(void)> callback)
 	{

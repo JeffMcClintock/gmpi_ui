@@ -589,6 +589,28 @@ ButtonView::ButtonView(std::string_view caption, gmpi::drawing::Rect pbounds) : 
 
 void ButtonView::Render(gmpi_forms::Environment* env, primitive::Canvas& canvas) const
 {
+	renderButton(env, canvas, [this](gmpi::drawing::Rect)
+		{
+			if (onClick)
+				onClick();
+		});
+}
+
+void ButtonView::drawCaption(primitive::Canvas& canvas, gmpi::drawing::Color color) const
+{
+	auto textStyle = new primitive::TextBoxStyle(
+		color
+		, gmpi::drawing::Colors::TransparentBlack
+	);
+	textStyle->textAlignment = (int)gmpi::drawing::TextAlignment::Center;
+	textStyle->paragraphAlignment = (int)gmpi::drawing::ParagraphAlignment::Center;
+	canvas.add(textStyle);
+
+	canvas.add(new primitive::TextBox(textStyle, getBounds(), text.get()));
+}
+
+void ButtonView::renderButton(gmpi_forms::Environment* env, primitive::Canvas& canvas, std::function<void(gmpi::drawing::Rect absoluteBounds)> released) const
+{
 	const auto& theme = currentTheme();
 
 	// Hover and press blend the control background TOWARDS the text colour
@@ -596,10 +618,11 @@ void ButtonView::Render(gmpi_forms::Environment* env, primitive::Canvas& canvas)
 	// dark theme and as "washed out" in the light one; blending toward the
 	// colour that is guaranteed to contrast with it is the same gesture in
 	// both, with no second set of theme tokens to keep in step.
-	const float lift = pressed ? 0.28f : (hovered ? 0.12f : 0.0f);
+	const float lift = !enabled ? 0.0f : (pressed ? 0.28f : (hovered ? 0.12f : 0.0f));
 	const auto textColor = accent ? theme.accentText : theme.controlText;
-	const auto face = gmpi::drawing::interpolateColor(accent ? theme.accent : theme.controlBackground, textColor, lift);
+	const auto faceColor = gmpi::drawing::interpolateColor(accent ? theme.accent : theme.controlBackground, textColor, lift);
 
+	primitive::RoundedRectangle* face{};
 	{
 		auto shapeStyle = new primitive::ShapeStyle();
 
@@ -610,27 +633,23 @@ void ButtonView::Render(gmpi_forms::Environment* env, primitive::Canvas& canvas)
 		// has neither. Without the outline it is invisible until hovered, which
 		// is precisely when a button no longer needs to advertise itself.
 		shapeStyle->strokeColor = accent ? gmpi::drawing::Colors::TransparentBlack : theme.separator;
-		shapeStyle->fillColor = face;
+		shapeStyle->fillColor = faceColor;
 		canvas.add(shapeStyle);
 
 		constexpr float radius = 4.f;
-		canvas.add(new primitive::RoundedRectangle(shapeStyle, getBounds(), radius, radius));
+		face = new primitive::RoundedRectangle(shapeStyle, getBounds(), radius, radius);
+		canvas.add(face);
 	}
 
-	{
-		auto textStyle = new primitive::TextBoxStyle(
-			textColor
-			, gmpi::drawing::Colors::TransparentBlack
-		);
-		textStyle->textAlignment = (int)gmpi::drawing::TextAlignment::Center;
-		textStyle->paragraphAlignment = (int)gmpi::drawing::ParagraphAlignment::Center;
-		canvas.add(textStyle);
-
-		canvas.add(new primitive::TextBox(textStyle, getBounds(), text.get()));
-	}
+	// greyed: its caption most of the way to its face.
+	drawCaption(canvas, enabled ? textColor : gmpi::drawing::interpolateColor(faceColor, textColor, 0.35f));
 
 	auto clickDetector = new primitive::RectangleMouseTarget(getBounds());
+	clickDetector->toolTip = toolTip;
 	canvas.add(clickDetector);
+
+	if (!enabled)
+		return;
 
 	clickDetector->onHover_callback = [this](bool over)
 		{
@@ -654,7 +673,7 @@ void ButtonView::Render(gmpi_forms::Environment* env, primitive::Canvas& canvas)
 			setDirty();
 		};
 
-	clickDetector->onPointerUp_callback = [this](gmpi::drawing::Point)
+	clickDetector->onPointerUp_callback = [this, face, released = std::move(released)](gmpi::drawing::Point)
 		{
 			// Only a release that follows a press ON this button counts; one
 			// that began elsewhere and happened to end here does not.
@@ -668,9 +687,44 @@ void ButtonView::Render(gmpi_forms::Environment* env, primitive::Canvas& canvas)
 			// callback happens at the next paint - but the handler may close
 			// the page this button lives on, so nothing may touch the view
 			// after it runs.
-			if (onClick)
-				onClick();
+			released(transformRect(face->parent->getTransform(), bounds)); // as scrolled
 		};
+}
+
+void MenuButtonView::Render(gmpi_forms::Environment* env, primitive::Canvas& canvas) const
+{
+	renderButton(env, canvas, [this, env](gmpi::drawing::Rect absoluteBounds)
+		{
+			gmpi::shared_ptr<gmpi::api::IUnknown> unknown;
+			env->dialogHost->createPopupMenu(&absoluteBounds, unknown.put());
+			menu = unknown.as<gmpi::api::IPopupMenu>();
+
+			if (!menu)
+				return;
+
+			menu->setAlignment((int32_t)gmpi::drawing::TextAlignment::Leading);
+
+			// it answers when it closes, perhaps after a rebuild: it gets what outlives this button, and the list it shows.
+			gmpi::shared_ptr<gmpi::api::IUnknown> callback;
+			callback.attach(new gmpi::sdk::PopupMenuCallback(
+				[env, shownMenu = menu.get(), shown = enum_list.get(), commit = enum_value.requestLater()](int32_t selectedIndex)
+				{
+					env->popupInUse = shownMenu; // the choice may rebuild the view: the list outlasts its callback. Not owned here, which would be a cycle.
+
+					if (commit)
+						commit(enumListLookupIndex(shown, selectedIndex).id);
+				}
+			));
+
+			const auto chosen = enum_value.get();
+			for (auto& [index, id, text] : parseEnumList(enum_list.get()))
+			{
+				const auto flags = id == chosen ? static_cast<int32_t>(gmpi::api::PopupMenuFlags::Ticked) : 0;
+				menu->addItem(text.c_str(), index, flags, callback.get());
+			}
+
+			menu->showAsync();
+		});
 }
 
 ProgressBarView::ProgressBarView(gmpi::drawing::Rect pbounds) : bounds(pbounds)

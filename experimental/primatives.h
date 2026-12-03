@@ -216,6 +216,8 @@ public:
 	virtual bool onPointerMove(gmpi::drawing::Point) const { return false; }
 	virtual bool onMouseWheel(int32_t flags, int32_t delta, gmpi::drawing::Point) const { return false; }
 	virtual bool setHover(bool isMouseOverMe) const { return false; }
+	// what it shows on a pause under the pointer.
+	virtual std::string getToolTip() const { return {}; }
 };
 
 class RectangularInteractor : public Interactor
@@ -276,6 +278,8 @@ struct mouseList
 	}
 
 	Interactor* saveMouseState() const { return mouseOverObject; }
+	// the tooltip of what is under the pointer, as its last move found it.
+	std::string hoveredToolTip() const { return mouseOverObject ? mouseOverObject->getToolTip() : std::string{}; }
 	void restoreMouseState(Interactor* prevMouseOverObject) const;
 
 	bool HitTest(gmpi::drawing::Point p) const;
@@ -461,8 +465,9 @@ struct RectangleMouseTarget : public RectangularInteractor
 	bool HitTest(gmpi::drawing::Point p) const override;
 	bool wantsClicks() const override
 	{
-		return onPointerDown_callback || onPointerUp_callback || onPointerMove_callback;
+		return onPointerDown_callback || onPointerUp_callback || onPointerMove_callback || !toolTip.empty(); // a tooltip needs the pointer over it
 	}
+	std::string getToolTip() const override { return toolTip; }
 	bool onPointerDown(const PointerEvent* e) const override
 	{
 		if (onPointerDown_callback)
@@ -517,6 +522,7 @@ struct RectangleMouseTarget : public RectangularInteractor
 	std::function<void(gmpi::drawing::Point)> onPointerUp_callback;
 	std::function<void(gmpi::drawing::Point)> onPointerMove_callback;
 	std::function<void(int32_t flags, int32_t delta, gmpi::drawing::Point)> onMouseWheel_callback;
+	std::string toolTip;
 };
 
 
@@ -572,6 +578,7 @@ public:
 	bool onPointerMove(gmpi::drawing::Point point) const override;
 	bool onMouseWheel(int32_t flags, int32_t delta, gmpi::drawing::Point point) const override;
 	bool setHover(bool isMouseOverMe) const override;
+	std::string getToolTip() const override { return hoveredToolTip(); }
 
 	// IMouseParent
 	struct mouseList& getMouseTargetList() override

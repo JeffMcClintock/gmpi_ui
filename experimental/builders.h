@@ -549,6 +549,27 @@ struct ButtonView : public View
 
 	// WinUI's AccentButtonStyle: the one default action on a page, filled with theme.accent.
 	bool accent = false;
+
+	bool enabled = true;  // false: greyed, and a click does nothing
+	std::string toolTip;  // shown on a pause under it, enabled or not
+
+protected:
+	// its face, showing drawCaption's, lit under the pointer and pushed in while pressed. 'released' runs on a release over it, LAST.
+	void renderButton(gmpi_forms::Environment* env, gmpi::forms::primitive::Canvas& canvas, std::function<void(gmpi::drawing::Rect absoluteBounds)> released) const;
+	// what its face shows: the caption.
+	virtual void drawCaption(gmpi::forms::primitive::Canvas& canvas, gmpi::drawing::Color color) const;
+};
+
+// A button that lists choices, bound as a combo box is: a click shows the list as a menu, the current choice ticked, and a choice is requested of the value.
+struct MenuButtonView : public ButtonView
+{
+	mutable gmpi_forms::StateRef<std::string> enum_list; // "name=id,..."
+	mutable gmpi_forms::StateRef<int32_t> enum_value;
+	mutable gmpi::shared_ptr<gmpi::api::IPopupMenu> menu;
+
+	using ButtonView::ButtonView;
+
+	void Render(gmpi_forms::Environment* env, gmpi::forms::primitive::Canvas& canvas) const override;
 };
 
 // A determinate progress bar: a track with the accent filling 'fraction' (0..1) of it from the left.

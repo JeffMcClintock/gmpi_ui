@@ -185,6 +185,16 @@ gmpi::ReturnCode Form::onPointerMove(gmpi::drawing::Point p, int32_t flags)
 	return gmpi::ReturnCode::Ok;
 }
 
+gmpi::ReturnCode Form::getToolTip(gmpi::drawing::Point, gmpi::api::IString* returnString)
+{
+	const auto text = hoveredToolTip(); // hosts ask where the pointer last moved to
+	if (text.empty() || !returnString)
+		return gmpi::ReturnCode::Unhandled;
+
+	returnString->setData(text.data(), static_cast<int32_t>(text.size()));
+	return gmpi::ReturnCode::Ok;
+}
+
 gmpi::ReturnCode Form::onPointerUp(gmpi::drawing::Point point, int32_t flags)
 {
 	// release mouse capture if we have it, and route event to mouse target if we don't.

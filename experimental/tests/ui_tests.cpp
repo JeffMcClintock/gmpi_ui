@@ -833,6 +833,37 @@ TEST_F(TestUI, ToggleSwitchClickAsksItsState)
 	EXPECT_EQ(1u, asking.asked.size());
 }
 
+// an empty tick box still shows on a page of the controls' own colour.
+TEST_F(TestUI, TickBoxesAreOutlined)
+{
+	gmpi_forms::State<bool> off;
+
+	gmpi::ui::builder::ViewParent builder;
+	gmpi::ui::builder::ThreadLocalCurrentBuilder = &builder;
+
+	const auto outlineAlpha = [](gmpi::ui::builder::View& view) -> float
+		{
+			view.setBounds({ 0.0f, 0.0f, 100.0f, 20.0f });
+
+			gmpi_forms::Environment env;
+			gmpi::forms::primitive::Canvas canvas;
+			view.Render(&env, canvas);
+
+			for (auto& visual : canvas.visuals)
+			{
+				if (auto box = dynamic_cast<gmpi::forms::primitive::RoundedRectangle*>(visual.get()))
+					return box->style->strokeColor.a;
+			}
+			return 0.0f;
+		};
+
+	gmpi::ui::ToggleSwitch toggle("Instrument", off);
+	EXPECT_GT(outlineAlpha(*toggle.view), 0.0f);
+
+	gmpi::ui::builder::TickBox tick(off);
+	EXPECT_GT(outlineAlpha(tick), 0.0f);
+}
+
 // shows a model's text: an entry asks the model, and nothing is stored here.
 struct AskingText : public gmpi_forms::State<std::string>
 {

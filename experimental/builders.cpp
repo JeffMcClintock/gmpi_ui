@@ -332,7 +332,7 @@ void TickBox::Render(gmpi_forms::Environment* env, primitive::Canvas& canvas) co
 	// background rectangle
 	{
 		auto style2 = new primitive::ShapeStyle();
-		style2->strokeColor = gmpi::drawing::Colors::TransparentBlack;
+		style2->strokeColor = theme.separator; // an empty box shows on a page of its own colour
 		style2->fillColor = theme.controlBackground;
 		constexpr float radius = 4.f;
 
@@ -406,7 +406,7 @@ void ToggleSwitch::Render(gmpi_forms::Environment* env, primitive::Canvas& canva
 	// background rectangle
 	{
 		auto style2 = new primitive::ShapeStyle();
-		style2->strokeColor = gmpi::drawing::Colors::TransparentBlack;
+		style2->strokeColor = theme.separator; // an empty box shows on a page of its own colour
 		style2->fillColor = theme.controlBackground;
 		constexpr float radius = 4.f;
 

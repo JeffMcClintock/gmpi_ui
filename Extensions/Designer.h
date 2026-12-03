@@ -28,16 +28,20 @@ public:
     { 0x0f8806e2, 0x5534, 0x45dc, { 0x92, 0x2d, 0xe5, 0x6f, 0x03, 0x91, 0x4a, 0x7c } };
 };
 
-// Implement this on a module's editor to be told when the user selects or deselects the module.
-// Called only where IDesigner is offered, and only when the selection changes.
+// Implement this on a module's editor to hear from the editor about designing it.
+// Called only where IDesigner is offered.
 struct DECLSPEC_NOVTABLE IDesignerClient : public gmpi::api::IUnknown
 {
 public:
+    // The user selected or deselected the module. Called only when the selection changes.
     virtual gmpi::ReturnCode onSelected(bool selected) = 0;
 
-    // {FFB361D0-7B80-471A-BAF1-2CCBA3FEB733}
+    // Start editing, as a double-click would: a drawing tool has just added the module.
+    virtual gmpi::ReturnCode beginEditing() = 0;
+
+    // {5C7E81F7-A1A6-489B-BCF3-977A72F38373}
     inline static const gmpi::api::Guid guid =
-    { 0xffb361d0, 0x7b80, 0x471a, { 0xba, 0xf1, 0x2c, 0xcb, 0xa3, 0xfe, 0xb7, 0x33 } };
+    { 0x5c7e81f7, 0xa1a6, 0x489b, { 0xbc, 0xf3, 0x97, 0x7a, 0x72, 0xf3, 0x83, 0x73 } };
 };
 
 } //namespace synthedit

@@ -401,8 +401,8 @@ TEST_F(TestUI, GridAutoSizeReadsInnerRowFlowGrid)
 	EXPECT_FLOAT_EQ(52.0f, outerKids[0]->getBounds().bottom);
 }
 
-// an empty tick box still shows on a page of the controls' own colour.
-TEST_F(TestUI, TickBoxesAreOutlined)
+// an empty control still shows on a page of the controls' own colour.
+TEST_F(TestUI, ControlsAreOutlined)
 {
 	gmpi_forms::State<bool> off;
 
@@ -430,6 +430,18 @@ TEST_F(TestUI, TickBoxesAreOutlined)
 
 	gmpi::ui::builder::TickBox tick(off);
 	EXPECT_GT(outlineAlpha(tick), 0.0f);
+
+	gmpi_forms::State<std::string> empty;
+	gmpi::ui::builder::TextEditView edit;
+	edit.text.setSource(&empty);
+	EXPECT_GT(outlineAlpha(edit), 0.0f);
+
+	gmpi_forms::State<std::string> choices;
+	gmpi_forms::State<int32_t> choice;
+	gmpi::ui::builder::ComboBoxView combo;
+	combo.enum_list.setSource(&choices);
+	combo.enum_value.setSource(&choice);
+	EXPECT_GT(outlineAlpha(combo), 0.0f);
 }
 
 } // namespace UnitTestSynthEdit

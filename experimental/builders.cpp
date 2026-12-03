@@ -87,7 +87,7 @@ void TextEditView::Render(gmpi_forms::Environment* env, primitive::Canvas& canva
 	if(!readOnly)
 	{
 		auto style2 = new primitive::ShapeStyle();
-		style2->strokeColor = gmpi::drawing::Colors::TransparentBlack;
+		style2->strokeColor = theme.separator; // an empty one shows on a page of its own colour
 		style2->fillColor = theme.controlBackground;
 		constexpr float radius = 4.f;
 
@@ -207,7 +207,7 @@ void ComboBoxView::Render(gmpi_forms::Environment* env, primitive::Canvas& canva
 	if(!readOnly)
 	{
 		auto style2 = new primitive::ShapeStyle();
-		style2->strokeColor = gmpi::drawing::Colors::TransparentBlack;
+		style2->strokeColor = theme.separator; // an empty one shows on a page of its own colour
 		style2->fillColor = theme.controlBackground;
 		constexpr float radius = 4.f;
 
@@ -626,12 +626,7 @@ void ButtonView::renderButton(gmpi_forms::Environment* env, primitive::Canvas& c
 	{
 		auto shapeStyle = new primitive::ShapeStyle();
 
-		// OUTLINED, unlike the combo boxes and text fields around it, which
-		// leave strokeColor transparent. controlBackground sits 12/255 from
-		// panelBackground in the dark theme - deliberately subtle, and enough
-		// for a control whose affordance is a chevron or a caret, but a button
-		// has neither. Without the outline it is invisible until hovered, which
-		// is precisely when a button no longer needs to advertise itself.
+		// outlined: controlBackground sits 12/255 from panelBackground, and a settings page is painted in controlBackground itself.
 		shapeStyle->strokeColor = accent ? gmpi::drawing::Colors::TransparentBlack : theme.separator;
 		shapeStyle->fillColor = faceColor;
 		canvas.add(shapeStyle);

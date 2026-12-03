@@ -833,8 +833,8 @@ TEST_F(TestUI, ToggleSwitchClickAsksItsState)
 	EXPECT_EQ(1u, asking.asked.size());
 }
 
-// an empty tick box still shows on a page of the controls' own colour.
-TEST_F(TestUI, TickBoxesAreOutlined)
+// an empty control still shows on a page of the controls' own colour.
+TEST_F(TestUI, ControlsAreOutlined)
 {
 	gmpi_forms::State<bool> off;
 
@@ -862,6 +862,18 @@ TEST_F(TestUI, TickBoxesAreOutlined)
 
 	gmpi::ui::builder::TickBox tick(off);
 	EXPECT_GT(outlineAlpha(tick), 0.0f);
+
+	gmpi_forms::State<std::string> empty;
+	gmpi::ui::builder::TextEditView edit;
+	edit.text.setSource(&empty);
+	EXPECT_GT(outlineAlpha(edit), 0.0f);
+
+	gmpi_forms::State<std::string> choices;
+	gmpi_forms::State<int32_t> choice;
+	gmpi::ui::builder::ComboBoxView combo;
+	combo.enum_list.setSource(&choices);
+	combo.enum_value.setSource(&choice);
+	EXPECT_GT(outlineAlpha(combo), 0.0f);
 }
 
 // shows a model's text: an entry asks the model, and nothing is stored here.

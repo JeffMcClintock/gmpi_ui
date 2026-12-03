@@ -682,7 +682,7 @@ void FileBrowseButtonView::Render(gmpi_forms::Environment* env, primitive::Canva
 	// background rectangle
 	{
 		auto style2 = new primitive::ShapeStyle();
-		style2->strokeColor = gmpi::drawing::Colors::TransparentBlack;
+		style2->strokeColor = theme.separator; // shows on a page of its own colour
 		style2->fillColor = theme.controlBackground;
 		constexpr float radius = 4.f;
 

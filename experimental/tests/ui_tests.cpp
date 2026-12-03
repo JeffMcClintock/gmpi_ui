@@ -442,6 +442,10 @@ TEST_F(TestUI, ControlsAreOutlined)
 	combo.enum_list.setSource(&choices);
 	combo.enum_value.setSource(&choice);
 	EXPECT_GT(outlineAlpha(combo), 0.0f);
+
+	gmpi::ui::builder::FileBrowseButtonView browse({});
+	browse.value.setSource(&empty);
+	EXPECT_GT(outlineAlpha(browse), 0.0f);
 }
 
 } // namespace UnitTestSynthEdit

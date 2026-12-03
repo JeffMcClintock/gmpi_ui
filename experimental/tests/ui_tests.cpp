@@ -401,5 +401,36 @@ TEST_F(TestUI, GridAutoSizeReadsInnerRowFlowGrid)
 	EXPECT_FLOAT_EQ(52.0f, outerKids[0]->getBounds().bottom);
 }
 
+// an empty tick box still shows on a page of the controls' own colour.
+TEST_F(TestUI, TickBoxesAreOutlined)
+{
+	gmpi_forms::State<bool> off;
+
+	gmpi::ui::builder::ViewParent builder;
+	gmpi::ui::builder::ThreadLocalCurrentBuilder = &builder;
+
+	const auto outlineAlpha = [](gmpi::ui::builder::View& view) -> float
+		{
+			view.setBounds({ 0.0f, 0.0f, 100.0f, 20.0f });
+
+			gmpi_forms::Environment env;
+			gmpi::forms::primitive::Canvas canvas;
+			view.Render(&env, canvas);
+
+			for (auto& visual : canvas.visuals)
+			{
+				if (auto box = dynamic_cast<gmpi::forms::primitive::RoundedRectangle*>(visual.get()))
+					return box->style->strokeColor.a;
+			}
+			return 0.0f;
+		};
+
+	gmpi::ui::ToggleSwitch toggle("Instrument", off);
+	EXPECT_GT(outlineAlpha(*toggle.view), 0.0f);
+
+	gmpi::ui::builder::TickBox tick(off);
+	EXPECT_GT(outlineAlpha(tick), 0.0f);
+}
+
 } // namespace UnitTestSynthEdit
 

@@ -39,9 +39,13 @@ public:
     // Start editing, as a double-click would: a drawing tool has just added the module.
     virtual gmpi::ReturnCode beginEditing() = 0;
 
-    // {5C7E81F7-A1A6-489B-BCF3-977A72F38373}
+    // The user resized the module, from one size to another: a design may stretch to fit. Called after arrange(),
+    // for each step of a drag. The host makes the drag one undo step, with every setPinDefault made here.
+    virtual gmpi::ReturnCode onResized(float fromWidth, float fromHeight, float toWidth, float toHeight) = 0;
+
+    // {2945C302-05CB-4DB5-8DCC-C2C9696DC4B4}
     inline static const gmpi::api::Guid guid =
-    { 0x5c7e81f7, 0xa1a6, 0x489b, { 0xbc, 0xf3, 0x97, 0x7a, 0x72, 0xf3, 0x83, 0x73 } };
+    { 0x2945c302, 0x05cb, 0x4db5, { 0x8d, 0xcc, 0xc2, 0xc9, 0x69, 0x6d, 0xc4, 0xb4 } };
 };
 
 } //namespace synthedit

@@ -208,6 +208,14 @@ public:
     void registerPopup(IPopupTeardown* p)   { livePopups_.push_back(p); }
     void unregisterPopup(IPopupTeardown* p) { std::erase(livePopups_, p); }
 
+    // Surfaces some window's InputDispatch answers for: its own content, and the
+    // menus and dialogs it routes to a target. Every window's wl_pointer sees every
+    // click, so a window needs to tell "a click another window is handling" from
+    // "a click outside the menu".
+    void noteRoutedSurface(wl_surface* s)     { routedSurfaces_.push_back(s); }
+    void forgetRoutedSurface(wl_surface* s)   { std::erase(routedSurfaces_, s); }
+    bool isRoutedSurface(wl_surface* s) const { return std::find(routedSurfaces_.begin(), routedSurfaces_.end(), s) != routedSurfaces_.end(); }
+
     // Close every popup still standing and let the compositor process it. Safe to
     // call more than once; closeSurfaces() is idempotent.
     void closeLivePopups()
@@ -254,6 +262,7 @@ public:
     }
 
     std::vector<IPopupTeardown*> livePopups_;
+    std::vector<wl_surface*> routedSurfaces_;
 
     wl_display*    display()    const { return display_; }
     wl_compositor* compositor() const { return compositor_; }
@@ -1153,7 +1162,14 @@ public:
     void attachInputClient(gmpi::api::IInputClient* client) { client_ = client; }
 
     // the frame's own surface; events naming it go to the IInputClient
-    void setSurface(wl_surface* s) { surface_ = s; }
+    void setSurface(wl_surface* s)
+    {
+        if (connection_ && surface_)
+            connection_->forgetRoutedSurface(surface_);
+        surface_ = s;
+        if (connection_ && surface_)
+            connection_->noteRoutedSurface(surface_);
+    }
 
     // While true, pointer and key events for this frame's own surface are dropped:
     // the window is behind an app-modal child window. Registered targets (popups,
@@ -1199,12 +1215,18 @@ public:
     void registerSurface(wl_surface* s, IPointerTarget* target)
     {
         if (s && target)
+        {
             targets_.emplace_back(s, target);
+            if (connection_)
+                connection_->noteRoutedSurface(s);
+        }
     }
 
     void unregisterSurface(wl_surface* s)
     {
         std::erase_if(targets_, [s](const auto& e) { return e.first == s; });
+        if (connection_)
+            connection_->forgetRoutedSurface(s);
         if (pointerFocus_ == s)
             pointerFocus_ = nullptr;
         if (keyboardFocus_ == s)
@@ -1641,8 +1663,15 @@ inline void InputDispatch::pointerButton(void* data, wl_pointer*, uint32_t seria
     // up holding the keyboard grab, and every keystroke after it silently
     // disappears into a popup nobody can see. It took a harness run to notice,
     // because the symptom is a key doing nothing rather than anything visible.
+    //
+    // Unless it landed on ANOTHER window of ours, or on its menu: this wl_pointer
+    // sees that click too, and the other window answers for it. Dismissing here
+    // closed the owner's menu under the click that was choosing from it - with
+    // Preferences open, no item of the main menu could be picked - and closed a
+    // drop-down in the same click that opened it.
     if (state == WL_POINTER_BUTTON_STATE_PRESSED &&
-        in.connection_ && in.connection_->hasLivePopups())
+        in.connection_ && in.connection_->hasLivePopups() &&
+        (in.overContent() || !in.connection_->isRoutedSurface(in.pointerFocus_)))
     {
         in.connection_->closeLivePopups();
         return;                 // the click dismissed the menu; it is not also a click
@@ -1874,6 +1903,8 @@ inline void InputDispatch::bindSeat(Connection& connection)
     static const wl_seat_listener seatListener = { seatCapabilities, seatName };
 
     connection_ = &connection;
+    if (surface_)
+        connection_->noteRoutedSurface(surface_);
     xkb_ = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
 
     // Our own proxy, so the listener is in place BEFORE capabilities is sent.
@@ -1895,6 +1926,9 @@ inline void InputDispatch::bindSeat(Connection& connection)
 // main window - sent to EVERY wl_keyboard the client holds - crashed the app.
 inline InputDispatch::~InputDispatch()
 {
+    if (connection_ && surface_)
+        connection_->forgetRoutedSurface(surface_);
+
     // Dialogs still waiting their turn are dropped with the window.
     for (auto& pending : pendingModals_)
         if (pending.discard)

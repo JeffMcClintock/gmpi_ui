@@ -4089,7 +4089,20 @@ public:
 
         // The title-bar close goes the same way as close().
         window->onCloseRequest = [this] { close(); return false; };
+        // And so does Escape: without a decoration plugin there is no title bar.
+        // A menu or a text edit that is up takes the key first.
+        window->input().onShortcut = [this](uint32_t keysym, int32_t mods) -> bool
+        {
+            if (keysym != 0xff1b || mods != 0) // XKB_KEY_Escape
+                return false;
+            close();
+            return true;
+        };
         window->attachClient(client_.get());
+
+        // The owner's wl_keyboard also sees the keys typed into this window: its
+        // shortcuts (Delete, Ctrl+Z...) are for keys typed into it.
+        owner_.input().setKeysRequireFocus(true);
 
         window_ = std::move(window);
         owner_.childWindows_.push_back(this);

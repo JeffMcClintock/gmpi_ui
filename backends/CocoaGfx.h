@@ -31,6 +31,7 @@
 #include "../Drawing.h"
 #include "../backends/Gfx_base.h"
 #include "../helpers/FontFile.h"
+#include "../helpers/BundledFonts.h"
 #include "MarkdownParser.h"
 #define USE_BACKING_BUFFER 1
 
@@ -273,6 +274,40 @@ class nothing
 };
 #endif
 
+// Fonts registered with gmpi::drawing::registerBundledFont are files, not
+// installed families, so CoreText cannot find them by name until they are
+// registered with the font manager. Process scope: visible to this process
+// only, nothing is installed on the machine. Without this an ExactFamily
+// request for a bundled family fails and the caller's font stack falls through
+// to the next family, which is how the same stack resolved to different faces
+// on macOS and Windows (DirectXGfx builds a private collection from the same
+// registry).
+//
+// Cheap to call repeatedly: only entries added since the last call are
+// registered, so fonts registered after the first text format still resolve.
+inline void registerBundledFontsWithCoreText()
+{
+    static size_t registeredCount = 0;
+
+    const auto& registry = gmpi::drawing::bundledFontRegistry();
+    for (; registeredCount < registry.size(); ++registeredCount)
+    {
+        const auto& path = registry[registeredCount].filePath;
+
+        CFURLRef url = CFURLCreateFromFileSystemRepresentation(kCFAllocatorDefault,
+            reinterpret_cast<const UInt8*>(path.data()), static_cast<CFIndex>(path.size()), false);
+        if (!url)
+            continue;
+
+        // Failure is not fatal: a missing file leaves the family uninstalled
+        // (the font stack degrades as before), and a file that another
+        // factory or plugin instance already registered reports
+        // kCTFontManagerErrorAlreadyRegistered while remaining usable.
+        CTFontManagerRegisterFontsForURL(url, kCTFontManagerScopeProcess, nullptr);
+        CFRelease(url);
+    }
+}
+
 class TextFormat final : public gmpi::drawing::api::ITextFormat
 {
 public:
@@ -336,6 +371,8 @@ public:
     // CoreText substitutes for a family it does not have rather than failing, so compare what came back.
     static bool isFamilyInstalled(const char* pfontFamilyName)
     {
+        registerBundledFontsWithCoreText();
+
         const std::string family = fontSubstitute(pfontFamilyName);
         if (family == "system-ui")
             return true;
@@ -371,6 +408,8 @@ public:
         , fontStretch(pfontStretch)
         , fontSize(pfontSize)
     {
+        registerBundledFontsWithCoreText();
+
         fontFamilyName = fontSubstitute(pfontFamilyName);
 
         textAlignment = gmpi::drawing::TextAlignment::Leading;
@@ -1228,6 +1267,8 @@ public:
     {
         if(info.supportedFontFamilies.empty())
         {
+            registerBundledFontsWithCoreText(); // so bundled families are listed too.
+
             // Use CoreText to enumerate font families (works on both macOS and iOS)
             CTFontCollectionRef collection = CTFontCollectionCreateFromAvailableFonts(nullptr);
             CFArrayRef descriptors = CTFontCollectionCreateMatchingFontDescriptors(collection);
